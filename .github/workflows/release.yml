@@ -1,0 +1,79 @@
+name: Release
+
+# Publishes a release automatically whenever the version in Cargo.toml
+# changes: on every push to PUBLIC the workflow reads the version and, if no
+# release "v<version>" exists yet, builds the Windows executable, creates the
+# tag on the pushed commit and publishes the release.
+on:
+  push:
+    branches: ["PUBLIC"]
+
+permissions:
+  contents: write
+
+# Never run two release jobs at the same time, so the same version
+# cannot be released twice by quick successive pushes.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build and publish Windows release
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Install Rust toolchain
+        run: |
+          rustup update stable
+          rustup default stable
+
+      - name: Read version and check for existing release
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $metadata = cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
+          $version = $metadata.packages[0].version
+          $tagName = "v$version"
+          "tag=$tagName" >> $env:GITHUB_OUTPUT
+
+          gh release view $tagName *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $tagName already exists, nothing to do."
+            "create=false" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Host "Release $tagName does not exist yet, it will be created."
+            "create=true" >> $env:GITHUB_OUTPUT
+          }
+          # gh returns a non-zero exit code when the release is missing;
+          # that is expected and must not fail this step.
+          exit 0
+
+      - name: Run tests
+        if: steps.version.outputs.create == 'true'
+        run: cargo test
+
+      - name: Build release executable
+        if: steps.version.outputs.create == 'true'
+        run: cargo build --release
+
+      - name: Create tag and GitHub release
+        if: steps.version.outputs.create == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+        run: |
+          $assetName = "AYMS-Hash-Checker-$env:TAG_NAME-windows-x64.exe"
+          Copy-Item "target/release/ayms-hash-checker.exe" $assetName
+          gh release create $env:TAG_NAME $assetName `
+            --target $env:GITHUB_SHA `
+            --title "AYMS Hash Checker $env:TAG_NAME" `
+            --generate-notes
