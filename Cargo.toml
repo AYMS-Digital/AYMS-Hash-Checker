@@ -1,9 +1,9 @@
 [package]
 name = "ayms-hash-checker"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.95"
-description = "Windows desktop app to calculate and verify MD5, SHA-1, SHA-256 and SHA-512 file hashes"
+description = "Windows desktop app to calculate and verify file and text hashes (SHA-256, MD5, SHA-1, SHA-512, CRC32, SHA-384, SHA3-256, BLAKE3)"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 keywords = ["hash", "checksum", "sha256", "gui", "windows"]
@@ -18,21 +18,32 @@ name = "ayms-hash-checker"
 path = "src/main.rs"
 
 [dependencies]
+blake3 = "1"
+crc32fast = "1"
 md-5 = "0.11"
+serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.11"
 sha2 = "0.11"
+sha3 = "0.12"
 sys-locale = "0.3.2"
 
 # The GUI is only built for Windows. On other platforms only the library
-# (hashing logic, translations) compiles, so the tests can run anywhere.
+# (hashing logic, checksum files, export, translations) compiles, so the
+# tests can run anywhere.
 [target.'cfg(windows)'.dependencies]
 eframe = { version = "0.38", default-features = false, features = [
     "accesskit",
     "clipboard",
     "default_fonts",
     "glow",
+    "persistence",
 ] }
 rfd = "0.18"
+winreg = "0.56"
+
+[build-dependencies]
+# Embeds the application icon and version information into the .exe.
+winresource = "0.1"
 
 [profile.release]
 lto = true
